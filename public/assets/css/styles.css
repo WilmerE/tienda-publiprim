@@ -115,8 +115,8 @@ img {
    HERO SECTION
    ====================== */
 .hero-section {
-    background: #fafafa;
-    min-height: 80vh;
+    background: #fafafa url('../images/Lineas_vector.svg') bottom center / 100% auto no-repeat;
+    min-height: calc(100vh - 110px);
     display: flex;
     align-items: center;
     padding: 3rem 0;
