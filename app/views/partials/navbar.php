@@ -1,9 +1,7 @@
 <?php
-$navCategories = catalog()->categories();
 $navCart = cart();
 $navCartCount = $navCart->count();
 $navQ = is_string($_GET['q'] ?? null) ? $_GET['q'] : '';
-$navCat = is_string($_GET['category'] ?? null) ? $_GET['category'] : '';
 ?>
 <!-- Top Navbar -->
 <header class="sticky-top shadow-sm" style="background-color: var(--pp-navbar, #21282c);">
@@ -20,14 +18,8 @@ $navCat = is_string($_GET['category'] ?? null) ? $_GET['category'] : '';
             <!-- Search Bar -->
             <div class="col d-none d-lg-block">
                 <form class="d-flex search-bar mx-auto" style="max-width:500px;" action="<?= APP_URL ?>/products.php" method="get">
-                    <input type="text" name="q" class="form-control border-end-0 rounded-start-pill" placeholder="Búsqueda" value="<?= e($navQ) ?>" aria-label="Buscar productos">
-                    <select name="category" class="form-select border-start-0 border-end-0" style="max-width:180px;">
-                        <option value="">Todas las categorías</option>
-                        <?php foreach ($navCategories as $navC): ?>
-                        <option value="<?= e($navC['slug']) ?>" <?= $navCat === $navC['slug'] ? 'selected' : '' ?>><?= e($navC['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <button type="submit" class="btn btn-primary rounded-end-pill px-3">
+                    <input type="search" name="q" class="form-control" placeholder="Buscar productos..." value="<?= e($navQ) ?>" aria-label="Buscar productos">
+                    <button type="submit" class="btn btn-primary px-3" aria-label="Buscar">
                         <i class="bi bi-search"></i>
                     </button>
                 </form>

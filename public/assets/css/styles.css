@@ -91,6 +91,21 @@ img {
     border-color: var(--pp-primary);
 }
 
+/* Búsqueda general: exterior redondeado, unión interior recta */
+.search-bar .form-control {
+    border-radius: 50rem 0 0 50rem;
+    border-right: 0;
+}
+
+.search-bar .btn {
+    border-radius: 0 50rem 50rem 0;
+}
+
+.search-bar .form-control::-webkit-search-cancel-button {
+    filter: invert(1);
+    opacity: .6;
+}
+
 .cart-btn {
     font-weight: 600;
     font-size: 0.9rem;
