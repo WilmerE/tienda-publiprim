@@ -42,6 +42,7 @@ Hay dos bases con el mismo schema:
 mysql -uroot -e "CREATE DATABASE publiprim_store CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 mysql -uroot publiprim_store < database/schema.sql
 mysql -uroot publiprim_store < database/seed.sql
+mysql -uroot < database/tienda_user.sql    # usuario de la tienda (cambia la contraseña)
 mysql -uroot < database/sistema_user.sql   # antes, cambia la contraseña
 
 # Espejo con catálogo demo (solo local)
