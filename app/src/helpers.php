@@ -49,7 +49,10 @@ function e(?string $value): string
 
 function asset(string $path): string
 {
-    return APP_URL . '/assets/' . ltrim($path, '/');
+    $path = ltrim($path, '/');
+    $file = dirname(__DIR__, 2) . '/public/assets/' . $path;
+    $ver = is_file($file) ? '?v=' . filemtime($file) : '';
+    return APP_URL . '/assets/' . $path . $ver;
 }
 
 function upload_url(?string $path): ?string
