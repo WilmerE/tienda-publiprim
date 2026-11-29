@@ -2,6 +2,48 @@
 $pageTitle = 'Productos';
 $currentPage = 'products';
 require_once __DIR__ . '/../config/bootstrap.php';
+
+// --- Filtros desde la URL ---
+$str = static fn($k) => is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
+$selectedCats = [];
+foreach ((array) ($_GET['categories'] ?? []) as $c) {
+    if (is_string($c) && $c !== '') {
+        $selectedCats[] = $c;
+    }
+}
+if ($str('category') !== '') {
+    $selectedCats[] = $str('category');      // compatibilidad con el buscador del navbar
+}
+$selectedCats = array_values(array_unique($selectedCats));
+
+$filters = [
+    'q'          => $str('q'),
+    'categories' => $selectedCats,
+    'price_min'  => $str('price_min'),
+    'price_max'  => $str('price_max'),
+    'material'   => $str('material'),
+    'max_hours'  => $str('max_hours'),
+    'sort'       => array_key_exists($str('sort'), Catalog::SORTS) ? $str('sort') : 'newest',
+];
+$page = max(1, (int) ($_GET['page'] ?? 1));
+
+$categories = catalog()->categories();
+$materials  = catalog()->filterMaterials();
+$result     = catalog()->search($filters, $page, 12);
+
+$catNames = array_column($categories, 'name', 'slug');
+$heading = count($selectedCats) === 1 && isset($catNames[$selectedCats[0]]) ? $catNames[$selectedCats[0]] : 'Todos los Productos';
+if ($filters['q'] !== '') {
+    $heading = 'Resultados para “' . $filters['q'] . '”';
+}
+
+// Parámetros actuales para enlaces de paginación
+$queryBase = array_filter([
+    'q' => $filters['q'], 'categories' => $selectedCats, 'price_min' => $filters['price_min'],
+    'price_max' => $filters['price_max'], 'material' => $filters['material'],
+    'max_hours' => $filters['max_hours'], 'sort' => $filters['sort'] !== 'newest' ? $filters['sort'] : '',
+]);
+
 require_once APP_PATH . '/views/partials/header.php';
 require_once APP_PATH . '/views/partials/navbar.php';
 ?>
@@ -20,221 +62,151 @@ require_once APP_PATH . '/views/partials/navbar.php';
 
 <section class="py-5">
     <div class="container">
-        <div class="row">
+        <form class="row" method="get" action="<?= e(url('products.php')) ?>" id="filters-form">
             <!-- Sidebar Filters -->
             <div class="col-lg-3 mb-4">
                 <div class="card border-0 shadow-sm">
                     <div class="card-body">
                         <h5 class="fw-bold mb-3"><i class="bi bi-funnel me-2"></i>Filtros</h5>
 
+                        <?php if ($filters['q'] !== ''): ?>
+                        <input type="hidden" name="q" value="<?= e($filters['q']) ?>">
+                        <?php endif; ?>
+
                         <!-- Category Filter -->
                         <div class="mb-4">
                             <h6 class="fw-bold text-uppercase small text-muted">Categoría</h6>
                             <div class="form-check mb-1">
-                                <input class="form-check-input" type="checkbox" id="cat-all" checked>
+                                <input class="form-check-input" type="checkbox" id="cat-all" <?= $selectedCats ? '' : 'checked' ?>>
                                 <label class="form-check-label" for="cat-all">Todas</label>
                             </div>
+                            <?php foreach ($categories as $cat): ?>
                             <div class="form-check mb-1">
-                                <input class="form-check-input" type="checkbox" id="cat-lonas" value="lonas-banners">
-                                <label class="form-check-label" for="cat-lonas">Lonas y Banners</label>
+                                <input class="form-check-input cat-filter" type="checkbox" name="categories[]" id="cat-<?= e($cat['slug']) ?>"
+                                       value="<?= e($cat['slug']) ?>" <?= in_array($cat['slug'], $selectedCats, true) ? 'checked' : '' ?>>
+                                <label class="form-check-label" for="cat-<?= e($cat['slug']) ?>">
+                                    <?= e($cat['name']) ?> <span class="text-muted small">(<?= (int) $cat['product_count'] ?>)</span>
+                                </label>
                             </div>
-                            <div class="form-check mb-1">
-                                <input class="form-check-input" type="checkbox" id="cat-vinil" value="vinil-adhesivo">
-                                <label class="form-check-label" for="cat-vinil">Vinil Adhesivo</label>
-                            </div>
-                            <div class="form-check mb-1">
-                                <input class="form-check-input" type="checkbox" id="cat-senal" value="senalizacion">
-                                <label class="form-check-label" for="cat-senal">Señalización</label>
-                            </div>
+                            <?php endforeach; ?>
                         </div>
 
                         <!-- Price Filter -->
                         <div class="mb-4">
-                            <h6 class="fw-bold text-uppercase small text-muted">Precio</h6>
+                            <h6 class="fw-bold text-uppercase small text-muted">Precio desde (<?= CURRENCY ?>)</h6>
                             <div class="row g-2">
                                 <div class="col-6">
-                                    <input type="number" class="form-control form-control-sm" placeholder="Min" id="price-min">
+                                    <input type="number" class="form-control form-control-sm" placeholder="Min" name="price_min" min="0" step="1" value="<?= e($filters['price_min']) ?>">
                                 </div>
                                 <div class="col-6">
-                                    <input type="number" class="form-control form-control-sm" placeholder="Max" id="price-max">
+                                    <input type="number" class="form-control form-control-sm" placeholder="Max" name="price_max" min="0" step="1" value="<?= e($filters['price_max']) ?>">
                                 </div>
                             </div>
+                            <small class="text-muted">Productos por m² usan su precio por m².</small>
                         </div>
 
                         <!-- Material Filter -->
                         <div class="mb-4">
                             <h6 class="fw-bold text-uppercase small text-muted">Material</h6>
-                            <select class="form-select form-select-sm" id="filter-material">
+                            <select class="form-select form-select-sm" name="material">
                                 <option value="">Todos</option>
-                                <option value="1">Lona Vinílica</option>
-                                <option value="2">Vinil Adhesivo</option>
-                                <option value="3">PVC Espumado</option>
-                                <option value="4">Lona Mesh</option>
+                                <?php foreach ($materials as $m): ?>
+                                <option value="<?= (int) $m['id'] ?>" <?= $filters['material'] === (string) $m['id'] ? 'selected' : '' ?>><?= e($m['name']) ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
 
                         <!-- Production Time -->
                         <div class="mb-3">
                             <h6 class="fw-bold text-uppercase small text-muted">Tiempo de Producción</h6>
-                            <select class="form-select form-select-sm" id="filter-time">
+                            <select class="form-select form-select-sm" name="max_hours">
                                 <option value="">Cualquiera</option>
-                                <option value="24h">24 horas</option>
-                                <option value="48h">48 horas</option>
-                                <option value="72h">72 horas</option>
+                                <?php foreach ([24 => 'Hasta 24 horas', 48 => 'Hasta 48 horas', 72 => 'Hasta 72 horas'] as $h => $label): ?>
+                                <option value="<?= $h ?>" <?= $filters['max_hours'] === (string) $h ? 'selected' : '' ?>><?= $label ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
 
-                        <button class="btn btn-primary w-100 mt-2" id="btn-apply-filters">
+                        <button type="submit" class="btn btn-primary w-100 mt-2">
                             <i class="bi bi-search me-1"></i> Aplicar Filtros
                         </button>
+                        <?php if ($queryBase): ?>
+                        <a href="<?= e(url('products.php')) ?>" class="btn btn-link w-100 btn-sm mt-1">Limpiar filtros</a>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
 
             <!-- Product Grid -->
             <div class="col-lg-9">
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h4 class="fw-bold mb-0">Todos los Productos</h4>
+                <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+                    <div>
+                        <h4 class="fw-bold mb-0"><?= e($heading) ?></h4>
+                        <small class="text-muted"><?= $result['total'] ?> producto<?= $result['total'] === 1 ? '' : 's' ?></small>
+                    </div>
                     <div class="d-flex align-items-center gap-2">
-                        <label class="text-muted small text-nowrap">Ordenar por:</label>
-                        <select class="form-select form-select-sm" style="width: auto;" id="sort-products">
-                            <option value="newest">Más recientes</option>
-                            <option value="price-asc">Precio: Menor a Mayor</option>
-                            <option value="price-desc">Precio: Mayor a Menor</option>
-                            <option value="name">Nombre A-Z</option>
+                        <label class="text-muted small text-nowrap" for="sort-products">Ordenar por:</label>
+                        <select class="form-select form-select-sm" style="width: auto;" id="sort-products" name="sort">
+                            <?php foreach (['newest' => 'Más recientes', 'featured' => 'Destacados', 'price-asc' => 'Precio: Menor a Mayor', 'price-desc' => 'Precio: Mayor a Menor', 'name' => 'Nombre A-Z'] as $v => $label): ?>
+                            <option value="<?= $v ?>" <?= $filters['sort'] === $v ? 'selected' : '' ?>><?= $label ?></option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                 </div>
 
+                <?php if (!$result['items']): ?>
+                <div class="text-center py-5">
+                    <i class="bi bi-search text-muted" style="font-size: 3rem;"></i>
+                    <h5 class="mt-3">No encontramos productos con esos filtros</h5>
+                    <p class="text-muted">Prueba con otros criterios o <a href="<?= e(url('about.php')) ?>#cotizar">solicita una cotización personalizada</a>.</p>
+                </div>
+                <?php else: ?>
                 <div class="row g-4" id="products-grid">
-                    <!-- Product Card 1 -->
+                    <?php foreach ($result['items'] as $p): ?>
                     <div class="col-md-6 col-xl-4">
                         <div class="card product-card border-0 shadow-sm h-100">
-                            <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                                <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                            </div>
+                            <a href="<?= e(url('product-detail.php', ['slug' => $p['slug']])) ?>" class="text-reset">
+                                <?= product_image($p['image_path'], $p['name'], 'product-img-placeholder') ?>
+                            </a>
                             <div class="card-body d-flex flex-column">
-                                <span class="badge bg-secondary mb-2 align-self-start">Lonas</span>
-                                <h6 class="card-title fw-bold">Banner Roll Up</h6>
-                                <p class="text-muted small flex-grow-1">Incluye estructura metálica + impresión en alta resolución.</p>
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <span class="badge bg-secondary"><?= e($p['category_name']) ?></span>
+                                    <small class="text-muted"><i class="bi bi-clock me-1"></i><?= e(production_label((int) $p['production_hours'])) ?></small>
+                                </div>
+                                <h6 class="card-title fw-bold"><?= e($p['name']) ?></h6>
+                                <p class="text-muted small flex-grow-1"><?= e($p['short_description']) ?></p>
                                 <div class="d-flex justify-content-between align-items-center mt-2">
-                                    <span class="fw-bold text-primary fs-5">Q 250.00</span>
-                                    <a href="product-detail.php?slug=banner-roll-up" class="btn btn-sm btn-primary">
+                                    <span class="fw-bold text-primary"><?= e(Catalog::priceLabel($p)) ?></span>
+                                    <a href="<?= e(url('product-detail.php', ['slug' => $p['slug']])) ?>" class="btn btn-sm btn-primary">
                                         <i class="bi bi-eye me-1"></i>Detalle
                                     </a>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <!-- Product Card 2 -->
-                    <div class="col-md-6 col-xl-4">
-                        <div class="card product-card border-0 shadow-sm h-100">
-                            <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                                <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                            </div>
-                            <div class="card-body d-flex flex-column">
-                                <span class="badge bg-secondary mb-2 align-self-start">Vinil</span>
-                                <h6 class="card-title fw-bold">Vinil Microperforado</h6>
-                                <p class="text-muted small flex-grow-1">Ideal para ventanas y vehículos. Permite visibilidad.</p>
-                                <div class="d-flex justify-content-between align-items-center mt-2">
-                                    <span class="fw-bold text-primary fs-5">Q 85.00</span>
-                                    <a href="product-detail.php?slug=vinil-microperforado" class="btn btn-sm btn-primary">
-                                        <i class="bi bi-eye me-1"></i>Detalle
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- Product Card 3 -->
-                    <div class="col-md-6 col-xl-4">
-                        <div class="card product-card border-0 shadow-sm h-100">
-                            <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                                <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                            </div>
-                            <div class="card-body d-flex flex-column">
-                                <span class="badge bg-secondary mb-2 align-self-start">Señalización</span>
-                                <h6 class="card-title fw-bold">Letrero PVC</h6>
-                                <p class="text-muted small flex-grow-1">Impresión directa en PVC espumado 3mm y 5mm.</p>
-                                <div class="d-flex justify-content-between align-items-center mt-2">
-                                    <span class="fw-bold text-primary fs-5">Q 120.00</span>
-                                    <a href="product-detail.php?slug=letrero-pvc" class="btn btn-sm btn-primary">
-                                        <i class="bi bi-eye me-1"></i>Detalle
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- Product Card 4 -->
-                    <div class="col-md-6 col-xl-4">
-                        <div class="card product-card border-0 shadow-sm h-100">
-                            <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                                <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                            </div>
-                            <div class="card-body d-flex flex-column">
-                                <span class="badge bg-secondary mb-2 align-self-start">Lonas</span>
-                                <h6 class="card-title fw-bold">Lona Front</h6>
-                                <p class="text-muted small flex-grow-1">Lona traslúcida para iluminación trasera (backlight).</p>
-                                <div class="d-flex justify-content-between align-items-center mt-2">
-                                    <span class="fw-bold text-primary fs-5">Q 65.00</span>
-                                    <a href="product-detail.php?slug=lona-front" class="btn btn-sm btn-primary">
-                                        <i class="bi bi-eye me-1"></i>Detalle
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- Product Card 5 -->
-                    <div class="col-md-6 col-xl-4">
-                        <div class="card product-card border-0 shadow-sm h-100">
-                            <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                                <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                            </div>
-                            <div class="card-body d-flex flex-column">
-                                <span class="badge bg-secondary mb-2 align-self-start">Vinil</span>
-                                <h6 class="card-title fw-bold">Vinil Reflectivo</h6>
-                                <p class="text-muted small flex-grow-1">Alta visibilidad nocturna para señalización vial.</p>
-                                <div class="d-flex justify-content-between align-items-center mt-2">
-                                    <span class="fw-bold text-primary fs-5">Q 150.00</span>
-                                    <a href="product-detail.php?slug=vinil-reflectivo" class="btn btn-sm btn-primary">
-                                        <i class="bi bi-eye me-1"></i>Detalle
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- Product Card 6 -->
-                    <div class="col-md-6 col-xl-4">
-                        <div class="card product-card border-0 shadow-sm h-100">
-                            <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                                <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                            </div>
-                            <div class="card-body d-flex flex-column">
-                                <span class="badge bg-secondary mb-2 align-self-start">Señalización</span>
-                                <h6 class="card-title fw-bold">Acrílico Grabado</h6>
-                                <p class="text-muted small flex-grow-1">Placas de acrílico con grabado láser personalizado.</p>
-                                <div class="d-flex justify-content-between align-items-center mt-2">
-                                    <span class="fw-bold text-primary fs-5">Q 200.00</span>
-                                    <a href="product-detail.php?slug=acrilico-grabado" class="btn btn-sm btn-primary">
-                                        <i class="bi bi-eye me-1"></i>Detalle
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <?php endforeach; ?>
                 </div>
 
-                <!-- Pagination -->
-                <nav class="mt-5">
+                <?php if ($result['pages'] > 1): ?>
+                <nav class="mt-5" aria-label="Paginación">
                     <ul class="pagination justify-content-center">
-                        <li class="page-item disabled"><a class="page-link" href="#">&laquo;</a></li>
-                        <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                        <li class="page-item"><a class="page-link" href="#">2</a></li>
-                        <li class="page-item"><a class="page-link" href="#">3</a></li>
-                        <li class="page-item"><a class="page-link" href="#">&raquo;</a></li>
+                        <li class="page-item <?= $result['page'] <= 1 ? 'disabled' : '' ?>">
+                            <a class="page-link" href="<?= e(url('products.php', $queryBase + ['page' => $result['page'] - 1])) ?>" aria-label="Anterior">&laquo;</a>
+                        </li>
+                        <?php for ($i = 1; $i <= $result['pages']; $i++): ?>
+                        <li class="page-item <?= $i === $result['page'] ? 'active' : '' ?>">
+                            <a class="page-link" href="<?= e(url('products.php', $queryBase + ['page' => $i])) ?>"><?= $i ?></a>
+                        </li>
+                        <?php endfor; ?>
+                        <li class="page-item <?= $result['page'] >= $result['pages'] ? 'disabled' : '' ?>">
+                            <a class="page-link" href="<?= e(url('products.php', $queryBase + ['page' => $result['page'] + 1])) ?>" aria-label="Siguiente">&raquo;</a>
+                        </li>
                     </ul>
                 </nav>
+                <?php endif; ?>
+                <?php endif; ?>
             </div>
-        </div>
+        </form>
     </div>
 </section>
 

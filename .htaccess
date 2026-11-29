@@ -1,0 +1,9 @@
+# Raíz del proyecto: solo /public debe ser accesible por web.
+# En el VPS lo ideal es que el DocumentRoot apunte directamente a /public.
+Options -Indexes
+
+<FilesMatch "^\.(env|git)|\.(sql|md|example|log)$">
+    Require all denied
+</FilesMatch>
+
+RedirectMatch 404 /\.git

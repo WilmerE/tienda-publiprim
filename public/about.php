@@ -2,6 +2,38 @@
 $pageTitle = 'Sobre Nosotros';
 $currentPage = 'about';
 require_once __DIR__ . '/../config/bootstrap.php';
+
+// --- Formulario de cotización ---
+$quoteErrors = [];
+$oldInput = [];
+$quoteProductId = ctype_digit((string) ($_GET['product'] ?? '')) ? (string) $_GET['product'] : '';
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $oldInput = $_POST;
+    if (!verify_csrf($_POST['csrf_token'] ?? null)) {
+        $quoteErrors['form'] = 'Tu sesión expiró. Vuelve a enviar el formulario.';
+    } elseif (!empty($_POST['website'])) {
+        $quoteErrors['form'] = 'No se pudo enviar el mensaje.';
+    } elseif (QuoteService::throttled()) {
+        $quoteErrors['form'] = 'Espera un minuto antes de enviar otra solicitud.';
+    } else {
+        [$quoteData, $quoteErrors] = quotes()->validate($_POST);
+        if (!$quoteErrors) {
+            try {
+                quotes()->create($quoteData);
+                QuoteService::touch();
+                flash('success', '¡Gracias! Recibimos tu solicitud y te contactaremos pronto.');
+                redirect(url('about.php') . '#cotizar');
+            } catch (Throwable $e) {
+                error_log('[tienda] Error al guardar cotización: ' . $e->getMessage());
+                $quoteErrors['form'] = 'No pudimos enviar tu solicitud. Intenta de nuevo o escríbenos por WhatsApp.';
+            }
+        }
+    }
+    $quoteProductId = (string) ($_POST['product_id'] ?? '');
+}
+$qErr = static fn(string $k) => isset($quoteErrors[$k]) ? ' is-invalid' : '';
+$qMsg = static fn(string $k) => isset($quoteErrors[$k]) ? '<div class="invalid-feedback">' . e($quoteErrors[$k]) . '</div>' : '';
+
 require_once APP_PATH . '/views/partials/header.php';
 require_once APP_PATH . '/views/partials/navbar.php';
 ?>
@@ -118,22 +150,39 @@ require_once APP_PATH . '/views/partials/navbar.php';
                 </div>
             </div>
             <div class="col-lg-6">
-                <form class="card border-0 shadow-sm">
+                <form class="card border-0 shadow-sm" method="post" action="<?= e(url('about.php')) ?>#cotizar" id="cotizar" novalidate>
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="product_id" value="<?= e($quoteProductId) ?>">
+                    <div class="d-none" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
                     <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Solicita una cotización</h5>
+                        <?php if (isset($quoteErrors['form'])): ?>
+                        <div class="alert alert-danger py-2"><?= e($quoteErrors['form']) ?></div>
+                        <?php endif; ?>
                         <div class="mb-3">
-                            <label class="form-label">Nombre</label>
-                            <input type="text" class="form-control" placeholder="Tu nombre">
+                            <label class="form-label" for="q-name">Nombre *</label>
+                            <input type="text" class="form-control<?= $qErr('name') ?>" id="q-name" name="name" placeholder="Tu nombre" maxlength="150" value="<?= e(old('name')) ?>" required>
+                            <?= $qMsg('name') ?>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="q-email">Email *</label>
+                                <input type="email" class="form-control<?= $qErr('email') ?>" id="q-email" name="email" placeholder="tu@email.com" maxlength="190" value="<?= e(old('email')) ?>" required>
+                                <?= $qMsg('email') ?>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="q-phone">Teléfono</label>
+                                <input type="tel" class="form-control<?= $qErr('phone') ?>" id="q-phone" name="phone" placeholder="5555 5555" maxlength="20" value="<?= e(old('phone')) ?>">
+                                <?= $qMsg('phone') ?>
+                            </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Email</label>
-                            <input type="email" class="form-control" placeholder="tu@email.com">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Mensaje</label>
-                            <textarea class="form-control" rows="4" placeholder="Describe tu proyecto..."></textarea>
+                            <label class="form-label" for="q-message">Mensaje *</label>
+                            <textarea class="form-control<?= $qErr('message') ?>" id="q-message" name="message" rows="4" maxlength="5000" placeholder="Describe tu proyecto: producto, medidas, cantidad, fecha..." required><?= e(old('message')) ?></textarea>
+                            <?= $qMsg('message') ?>
                         </div>
                         <button type="submit" class="btn btn-primary w-100">
-                            <i class="bi bi-send me-1"></i>Enviar Mensaje
+                            <i class="bi bi-send me-1"></i>Enviar Solicitud
                         </button>
                     </div>
                 </form>

@@ -658,3 +658,112 @@ img {
         height: 250px;
     }
 }
+
+/* ======================
+   CATÁLOGO DINÁMICO (imágenes reales, galería, pedidos)
+   ====================== */
+
+.product-img-wrap { overflow: hidden; }
+.product-img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.4s ease;
+}
+.product-card:hover .product-img-wrap img,
+.category-card:hover .product-img-wrap img { transform: scale(1.04); }
+
+.hero-product-photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* La foto llena el recuadro (proporción 6:5 = medida recomendada 1200 × 1000 px) */
+.product-detail-main {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    aspect-ratio: 6 / 5;
+    height: auto;
+    object-fit: cover;
+    object-position: center;
+    background: linear-gradient(135deg, #e8f4fe, #fce8f2);
+}
+.product-thumb {
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    border: 2px solid transparent;
+    overflow: hidden;
+    background: #e9ecef;
+}
+.product-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.product-thumb.active { border-color: var(--pp-primary); }
+
+.upload-zone.dragover {
+    border-color: var(--pp-primary) !important;
+    background: rgba(0, 151, 252, 0.06);
+}
+
+.order-success-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: var(--pp-gradient);
+    color: #fff;
+    font-size: 2.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.order-progress {
+    display: flex;
+    justify-content: space-between;
+    position: relative;
+    gap: 0.25rem;
+}
+.order-progress::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 4%;
+    right: 4%;
+    height: 3px;
+    background: #dee2e6;
+}
+.order-progress-step {
+    position: relative;
+    flex: 1;
+    text-align: center;
+    color: var(--pp-gray);
+    font-size: 0.8rem;
+}
+.order-progress-step .dot {
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: 0 auto 0.35rem;
+    border-radius: 50%;
+    background: #dee2e6;
+    position: relative;
+}
+.order-progress-step.done .dot { background: var(--pp-primary); }
+.order-progress-step.current .dot { box-shadow: 0 0 0 5px rgba(0, 151, 252, 0.2); }
+.order-progress-step.done small { color: var(--pp-dark); font-weight: 600; }
+
+.bank-info {
+    white-space: pre-wrap;
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+@media (max-width: 575.98px) {
+    .order-progress-step small { font-size: 0.65rem; }
+}
+
+/* Portada sin catálogo */
+.hero-empty-card { max-width: 380px; }
+.hero-empty-card h4 { font-size: 1.15rem; }

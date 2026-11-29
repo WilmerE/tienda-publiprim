@@ -2,6 +2,13 @@
 $pageTitle = 'Inicio';
 $currentPage = 'home';
 require_once __DIR__ . '/../config/bootstrap.php';
+$featured   = catalog()->featuredProducts(8);
+if (!$featured) {
+    $featured = catalog()->search([], 1, 8)['items'];   // sin destacados: mostrar los más recientes
+}
+$categories = catalog()->categories();
+$heroProducts = array_slice($featured, 0, 6);
+$metaDescription = 'Impresión a gran formato en Guatemala: lonas, banners, viniles y señalización. Cotiza y pide en línea.';
 require_once APP_PATH . '/views/partials/header.php';
 require_once APP_PATH . '/views/partials/navbar.php';
 ?>
@@ -29,108 +36,58 @@ require_once APP_PATH . '/views/partials/navbar.php';
                     <a href="products.php" class="btn btn-hero-primary btn-lg px-4">
                         Ver Catálogo Completo <i class="bi bi-arrow-right ms-1"></i>
                     </a>
-                    <a href="about.php" class="btn btn-hero-outline btn-lg px-4">
+                    <a href="about.php#cotizar" class="btn btn-hero-outline btn-lg px-4">
                         Cotizar Proyecto
                     </a>
                 </div>
             </div>
             <!-- Right: Product Cards Carousel -->
             <div class="col-lg-7 hero-carousel-col">
+                <?php if ($heroProducts): ?>
                 <div class="swiper hero-swiper">
                     <div class="swiper-wrapper">
-                        <!-- Slide 1 -->
+                        <?php foreach ($heroProducts as $hp): ?>
                         <div class="swiper-slide">
                             <div class="hero-product-card">
                                 <div class="hero-product-img">
-                                    <span class="hero-product-category">LONAS Y BANNERS</span>
+                                    <span class="hero-product-category"><?= e(mb_strtoupper($hp['category_name'])) ?></span>
+                                    <?php if ($hp['image_path']): ?>
+                                    <img src="<?= e(upload_url($hp['image_path'])) ?>" alt="<?= e($hp['name']) ?>" class="hero-product-photo">
+                                    <?php else: ?>
                                     <div class="hero-product-img-placeholder">
                                         <i class="bi bi-image"></i>
                                     </div>
+                                    <?php endif; ?>
                                 </div>
                                 <div class="hero-product-info">
-                                    <h4>Banner Roll Up</h4>
-                                    <p class="hero-product-price"><?= CURRENCY ?>250.00</p>
-                                    <a href="product-detail.php?slug=banner-roll-up" class="btn btn-hero-card">
+                                    <h4><?= e($hp['name']) ?></h4>
+                                    <p class="hero-product-price"><?= e(Catalog::priceLabel($hp)) ?></p>
+                                    <a href="<?= e(url('product-detail.php', ['slug' => $hp['slug']])) ?>" class="btn btn-hero-card">
                                         Ver Detalles <i class="bi bi-arrow-right ms-1"></i>
                                     </a>
                                 </div>
                             </div>
                         </div>
-                        <!-- Slide 2 -->
-                        <div class="swiper-slide">
-                            <div class="hero-product-card">
-                                <div class="hero-product-img">
-                                    <span class="hero-product-category">VINIL ADHESIVO</span>
-                                    <div class="hero-product-img-placeholder">
-                                        <i class="bi bi-image"></i>
-                                    </div>
-                                </div>
-                                <div class="hero-product-info">
-                                    <h4>Vinil Microperforado</h4>
-                                    <p class="hero-product-price"><?= CURRENCY ?>85.00</p>
-                                    <a href="product-detail.php?slug=vinil-microperforado" class="btn btn-hero-card">
-                                        Ver Detalles <i class="bi bi-arrow-right ms-1"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                        <!-- Slide 3 -->
-                        <div class="swiper-slide">
-                            <div class="hero-product-card">
-                                <div class="hero-product-img">
-                                    <span class="hero-product-category">SEÑALIZACIÓN</span>
-                                    <div class="hero-product-img-placeholder">
-                                        <i class="bi bi-image"></i>
-                                    </div>
-                                </div>
-                                <div class="hero-product-info">
-                                    <h4>Letrero PVC</h4>
-                                    <p class="hero-product-price"><?= CURRENCY ?>120.00</p>
-                                    <a href="product-detail.php?slug=letrero-pvc" class="btn btn-hero-card">
-                                        Ver Detalles <i class="bi bi-arrow-right ms-1"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                        <!-- Slide 4 -->
-                        <div class="swiper-slide">
-                            <div class="hero-product-card">
-                                <div class="hero-product-img">
-                                    <span class="hero-product-category">LONAS</span>
-                                    <div class="hero-product-img-placeholder">
-                                        <i class="bi bi-image"></i>
-                                    </div>
-                                </div>
-                                <div class="hero-product-info">
-                                    <h4>Lona Front Traslúcida</h4>
-                                    <p class="hero-product-price"><?= CURRENCY ?>65.00</p>
-                                    <a href="product-detail.php?slug=lona-front" class="btn btn-hero-card">
-                                        Ver Detalles <i class="bi bi-arrow-right ms-1"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                        <!-- Slide 5 -->
-                        <div class="swiper-slide">
-                            <div class="hero-product-card">
-                                <div class="hero-product-img">
-                                    <span class="hero-product-category">VINIL</span>
-                                    <div class="hero-product-img-placeholder">
-                                        <i class="bi bi-image"></i>
-                                    </div>
-                                </div>
-                                <div class="hero-product-info">
-                                    <h4>Vinil Reflectivo</h4>
-                                    <p class="hero-product-price"><?= CURRENCY ?>150.00</p>
-                                    <a href="product-detail.php?slug=vinil-reflectivo" class="btn btn-hero-card">
-                                        Ver Detalles <i class="bi bi-arrow-right ms-1"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
+                        <?php endforeach; ?>
                     </div>
                     <div class="swiper-pagination hero-pagination"></div>
                 </div>
+                <?php else: ?>
+                <!-- Catálogo vacío: tarjeta de cotización -->
+                <div class="hero-product-card hero-empty-card mx-auto">
+                    <div class="hero-product-img">
+                        <span class="hero-product-category">COTIZACIÓN PERSONALIZADA</span>
+                        <div class="hero-product-img-placeholder"><i class="bi bi-printer"></i></div>
+                    </div>
+                    <div class="hero-product-info">
+                        <h4>Nuestro catálogo en línea está en preparación</h4>
+                        <p class="text-muted">Cuéntanos tu proyecto y te enviamos una cotización a la medida.</p>
+                        <a href="about.php#cotizar" class="btn btn-hero-card">
+                            Solicitar cotización <i class="bi bi-arrow-right ms-1"></i>
+                        </a>
+                    </div>
+                </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -168,54 +125,33 @@ require_once APP_PATH . '/views/partials/navbar.php';
 </section>
 
 <!-- Categories Section -->
+<?php if ($categories): ?>
 <section class="py-5">
     <div class="container">
         <div class="text-center mb-5">
             <h2 class="section-title">Nuestras Categorías</h2>
             <p class="text-muted">Explora nuestra variedad de productos de impresión</p>
         </div>
-        <div class="row g-4">
+        <div class="row g-4 justify-content-center">
+            <?php foreach ($categories as $cat): ?>
             <div class="col-md-6 col-lg-4">
                 <div class="card category-card border-0 shadow-sm h-100 overflow-hidden">
-                    <div class="card-img-top category-img-placeholder d-flex align-items-center justify-content-center">
-                        <i class="bi bi-image text-secondary" style="font-size: 3rem;"></i>
-                    </div>
+                    <?= product_image($cat['image_path'], $cat['name'], 'card-img-top category-img-placeholder', '3rem') ?>
                     <div class="card-body text-center">
-                        <h5 class="card-title fw-bold">Lonas y Banners</h5>
-                        <p class="card-text text-muted">Impresión en lona vinílica para interiores y exteriores.</p>
-                        <a href="products.php?category=lonas-banners" class="btn btn-outline-primary rounded-pill">Ver productos</a>
+                        <h5 class="card-title fw-bold"><?= e($cat['name']) ?></h5>
+                        <p class="card-text text-muted"><?= e($cat['description']) ?></p>
+                        <a href="<?= e(url('products.php', ['category' => $cat['slug']])) ?>" class="btn btn-outline-primary rounded-pill">Ver productos</a>
                     </div>
                 </div>
             </div>
-            <div class="col-md-6 col-lg-4">
-                <div class="card category-card border-0 shadow-sm h-100 overflow-hidden">
-                    <div class="card-img-top category-img-placeholder d-flex align-items-center justify-content-center">
-                        <i class="bi bi-image text-secondary" style="font-size: 3rem;"></i>
-                    </div>
-                    <div class="card-body text-center">
-                        <h5 class="card-title fw-bold">Vinil Adhesivo</h5>
-                        <p class="card-text text-muted">Vinil de corte y impresión para rotulación y decoración.</p>
-                        <a href="products.php?category=vinil-adhesivo" class="btn btn-outline-primary rounded-pill">Ver productos</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-4">
-                <div class="card category-card border-0 shadow-sm h-100 overflow-hidden">
-                    <div class="card-img-top category-img-placeholder d-flex align-items-center justify-content-center">
-                        <i class="bi bi-image text-secondary" style="font-size: 3rem;"></i>
-                    </div>
-                    <div class="card-body text-center">
-                        <h5 class="card-title fw-bold">Señalización</h5>
-                        <p class="card-text text-muted">Rótulos, señales de seguridad y letreros personalizados.</p>
-                        <a href="products.php?category=senalizacion" class="btn btn-outline-primary rounded-pill">Ver productos</a>
-                    </div>
-                </div>
-            </div>
+            <?php endforeach; ?>
         </div>
     </div>
 </section>
+<?php endif; ?>
 
 <!-- Featured Products -->
+<?php if ($featured): ?>
 <section class="py-5 bg-light">
     <div class="container">
         <div class="text-center mb-5">
@@ -223,73 +159,29 @@ require_once APP_PATH . '/views/partials/navbar.php';
             <p class="text-muted">Los favoritos de nuestros clientes</p>
         </div>
         <div class="row g-4">
+            <?php foreach (array_slice($featured, 0, 4) as $fp): ?>
             <div class="col-md-6 col-lg-3">
                 <div class="card product-card border-0 shadow-sm h-100">
-                    <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                        <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                    </div>
-                    <div class="card-body">
-                        <span class="badge bg-primary-subtle text-primary mb-2">Lonas</span>
-                        <h6 class="card-title fw-bold">Banner Roll Up</h6>
-                        <p class="text-muted small mb-2">Incluye estructura + impresión</p>
+                    <?= product_image($fp['image_path'], $fp['name'], 'product-img-placeholder') ?>
+                    <div class="card-body d-flex flex-column">
+                        <span class="badge bg-primary-subtle text-primary mb-2 align-self-start"><?= e($fp['category_name']) ?></span>
+                        <h6 class="card-title fw-bold"><?= e($fp['name']) ?></h6>
+                        <p class="text-muted small mb-2 flex-grow-1"><?= e($fp['short_description']) ?></p>
                         <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-bold text-primary fs-5"><?= CURRENCY ?> 250.00</span>
-                            <a href="product-detail.php?slug=banner-roll-up" class="btn btn-sm btn-outline-primary rounded-pill">Ver más</a>
+                            <span class="fw-bold text-primary"><?= e(Catalog::priceLabel($fp)) ?></span>
+                            <a href="<?= e(url('product-detail.php', ['slug' => $fp['slug']])) ?>" class="btn btn-sm btn-outline-primary rounded-pill">Ver más</a>
                         </div>
                     </div>
                 </div>
             </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card product-card border-0 shadow-sm h-100">
-                    <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                        <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                    </div>
-                    <div class="card-body">
-                        <span class="badge bg-primary-subtle text-primary mb-2">Vinil</span>
-                        <h6 class="card-title fw-bold">Vinil Microperforado</h6>
-                        <p class="text-muted small mb-2">Ideal para ventanas y vehículos</p>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-bold text-primary fs-5"><?= CURRENCY ?> 85.00</span>
-                            <a href="product-detail.php?slug=vinil-microperforado" class="btn btn-sm btn-outline-primary rounded-pill">Ver más</a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card product-card border-0 shadow-sm h-100">
-                    <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                        <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                    </div>
-                    <div class="card-body">
-                        <span class="badge bg-primary-subtle text-primary mb-2">Señalización</span>
-                        <h6 class="card-title fw-bold">Letrero PVC</h6>
-                        <p class="text-muted small mb-2">Impresión directa en PVC espumado</p>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-bold text-primary fs-5"><?= CURRENCY ?> 120.00</span>
-                            <a href="product-detail.php?slug=letrero-pvc" class="btn btn-sm btn-outline-primary rounded-pill">Ver más</a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card product-card border-0 shadow-sm h-100">
-                    <div class="product-img-placeholder d-flex align-items-center justify-content-center">
-                        <i class="bi bi-image text-secondary" style="font-size: 2.5rem;"></i>
-                    </div>
-                    <div class="card-body">
-                        <span class="badge bg-primary-subtle text-primary mb-2">Lonas</span>
-                        <h6 class="card-title fw-bold">Lona Front</h6>
-                        <p class="text-muted small mb-2">Lona traslúcida para backlight</p>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-bold text-primary fs-5"><?= CURRENCY ?> 65.00</span>
-                            <a href="product-detail.php?slug=lona-front" class="btn btn-sm btn-outline-primary rounded-pill">Ver más</a>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <?php endforeach; ?>
+        </div>
+        <div class="text-center mt-4">
+            <a href="products.php" class="btn btn-primary rounded-pill px-4">Ver todo el catálogo <i class="bi bi-arrow-right ms-1"></i></a>
         </div>
     </div>
 </section>
+<?php endif; ?>
 
 <!-- CTA / Process Section -->
 <section class="py-5">
@@ -318,7 +210,7 @@ require_once APP_PATH . '/views/partials/navbar.php';
                     <i class="bi bi-credit-card fs-2 text-primary"></i>
                 </div>
                 <h6 class="fw-bold">3. Realiza tu pedido</h6>
-                <p class="text-muted small">Paga en línea de forma segura.</p>
+                <p class="text-muted small">Sube tu diseño y elige cómo pagar.</p>
             </div>
             <div class="col-md-3">
                 <div class="step-icon mx-auto mb-3">
@@ -332,7 +224,7 @@ require_once APP_PATH . '/views/partials/navbar.php';
 </section>
 
 <!-- WhatsApp Floating Button -->
-<a href="https://wa.me/<?= e(setting('company_phone', '50233848226')) ?>" target="_blank" class="whatsapp-float" title="Escríbenos por WhatsApp">
+<a href="https://wa.me/<?= e(preg_replace('/\D/', '', setting('company_phone', '50233848226'))) ?>" target="_blank" class="whatsapp-float" title="Escríbenos por WhatsApp">
     <i class="bi bi-whatsapp"></i>
 </a>
 

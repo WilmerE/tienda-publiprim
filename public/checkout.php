@@ -2,6 +2,67 @@
 $pageTitle = 'Checkout';
 $currentPage = 'checkout';
 require_once __DIR__ . '/../config/bootstrap.php';
+
+$cartObj = cart();
+if (!store_open()) {
+    flash('warning', 'La tienda no está recibiendo pedidos en este momento.');
+    redirect(url('cart.php'));
+}
+if ($cartObj->isEmpty()) {
+    redirect(url('cart.php'));
+}
+
+$errors = [];
+$oldInput = [];
+$maxMb = (int) config('uploads.max_mb');
+$maxMb = min($maxMb, ini_size_mb('upload_max_filesize', $maxMb), ini_size_mb('post_max_size', $maxMb));
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $oldInput = $_POST;
+
+    if (empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        $errors['files'] = "Los archivos superan el límite total permitido ({$maxMb} MB). Envía archivos más livianos o compártelos por enlace en las indicaciones.";
+    } elseif (!verify_csrf($_POST['csrf_token'] ?? null)) {
+        $errors['form'] = 'Tu sesión expiró. Revisa los datos y vuelve a enviar.';
+    } elseif (!empty($_POST['website'])) {
+        $errors['form'] = 'No se pudo procesar el pedido.';   // honeypot anti-bots
+    } else {
+        $service = orders();
+        [$data, $errors] = $service->validate($_POST);
+        [$files, $fileErrors] = $service->validateFiles($_FILES['files'] ?? null);
+        if ($fileErrors) {
+            $errors['files'] = implode(' ', $fileErrors);
+        }
+
+        if (!$errors) {
+            try {
+                $order = $service->place($data, $files, $cartObj);
+                $_SESSION['last_order_token'] = $order['public_token'];
+                redirect(url('order.php', ['t' => $order['public_token'], 'nuevo' => 1]));
+            } catch (PricingException $e) {
+                flash('warning', $e->getMessage());
+                redirect(url('cart.php'));
+            } catch (Throwable $e) {
+                error_log('[tienda] Error al crear pedido: ' . $e->getMessage() . "\n" . $e->getTraceAsString());
+                $errors['form'] = 'Ocurrió un error al registrar tu pedido. Intenta de nuevo o contáctanos por WhatsApp.';
+            }
+        }
+    }
+    if ($errors && !empty($_FILES['files']['name'][0])) {
+        $errors['files_reselect'] = 'Por seguridad debes seleccionar tus archivos nuevamente.';
+    }
+}
+
+$items      = $cartObj->items();
+$subtotal   = $cartObj->subtotal();
+$deliveryCost = OrderService::shippingCost('delivery', $subtotal);
+$selectedDelivery = old('delivery_method', 'pickup');
+$selectedPayment  = old('payment_method', 'transfer');
+$shipping   = $selectedDelivery === 'delivery' ? $deliveryCost : 0.0;
+
+$err = static fn(string $k) => isset($errors[$k]) ? ' is-invalid' : '';
+$errMsg = static fn(string $k) => isset($errors[$k]) ? '<div class="invalid-feedback d-block">' . e($errors[$k]) . '</div>' : '';
+
 require_once APP_PATH . '/views/partials/header.php';
 require_once APP_PATH . '/views/partials/navbar.php';
 ?>
@@ -22,19 +83,19 @@ require_once APP_PATH . '/views/partials/navbar.php';
 <!-- Checkout Steps -->
 <section class="py-4">
     <div class="container">
-        <div class="d-flex justify-content-center mb-4">
+        <div class="d-flex justify-content-center mb-2">
             <div class="checkout-steps d-flex align-items-center gap-3">
                 <div class="step active">
                     <span class="step-number">1</span>
-                    <span class="step-label">Dirección</span>
+                    <span class="step-label">Datos y entrega</span>
                 </div>
                 <div class="step-line"></div>
-                <div class="step">
+                <div class="step active">
                     <span class="step-number">2</span>
                     <span class="step-label">Archivos</span>
                 </div>
                 <div class="step-line"></div>
-                <div class="step">
+                <div class="step active">
                     <span class="step-number">3</span>
                     <span class="step-label">Pago</span>
                 </div>
@@ -45,167 +106,199 @@ require_once APP_PATH . '/views/partials/navbar.php';
 
 <section class="pb-5">
     <div class="container">
-        <div class="row g-4">
-            <!-- Checkout Form -->
-            <div class="col-lg-7">
-                <!-- Step 1: Address -->
-                <div class="card border-0 shadow-sm mb-4" id="step-address">
-                    <div class="card-body">
-                        <h5 class="fw-bold mb-3"><i class="bi bi-geo-alt me-2"></i>Dirección de Entrega</h5>
-                        <form id="form-address">
-                            <?= csrf_field() ?>
-                            <div class="mb-3">
-                                <label class="form-label">Dirección completa</label>
-                                <textarea class="form-control" rows="2" placeholder="Calle, número, zona, colonia..." required></textarea>
-                            </div>
-                            <div class="row g-3">
-                                <div class="col-md-6">
-                                    <label class="form-label">Ciudad</label>
-                                    <input type="text" class="form-control" placeholder="Ciudad de Guatemala" required>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label">Referencia</label>
-                                    <input type="text" class="form-control" placeholder="Cerca de...">
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+        <?php if (isset($errors['form'])): ?>
+        <div class="alert alert-danger"><?= e($errors['form']) ?></div>
+        <?php elseif ($errors): ?>
+        <div class="alert alert-danger">Revisa los campos marcados para continuar.</div>
+        <?php endif; ?>
 
-                <!-- Step 2: Design Files -->
-                <div class="card border-0 shadow-sm mb-4" id="step-files">
-                    <div class="card-body">
-                        <h5 class="fw-bold mb-3"><i class="bi bi-cloud-upload me-2"></i>Archivos de Diseño</h5>
-                        <p class="text-muted small">Sube tus archivos de diseño en formato PDF, AI, PSD o PNG en alta resolución (300 dpi mínimo).</p>
-                        <div class="upload-zone rounded border-2 border-dashed p-5 text-center mb-3">
-                            <i class="bi bi-cloud-arrow-up fs-1 text-muted"></i>
-                            <p class="mt-2 mb-1">Arrastra tus archivos aquí o</p>
-                            <label class="btn btn-outline-primary btn-sm">
-                                Seleccionar archivos
-                                <input type="file" class="d-none" multiple accept=".pdf,.ai,.psd,.png,.jpg">
-                            </label>
-                            <p class="text-muted small mt-2">Máx. 50MB por archivo</p>
+        <form method="post" enctype="multipart/form-data" action="<?= e(url('checkout.php')) ?>" id="checkout-form" novalidate>
+            <?= csrf_field() ?>
+            <div class="d-none" aria-hidden="true">
+                <label>No llenar <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+            </div>
+            <div class="row g-4">
+                <!-- Checkout Form -->
+                <div class="col-lg-7">
+                    <!-- Contact -->
+                    <div class="card border-0 shadow-sm mb-4">
+                        <div class="card-body">
+                            <h5 class="fw-bold mb-3"><i class="bi bi-person me-2"></i>Tus Datos</h5>
+                            <div class="row g-3">
+                                <div class="col-12">
+                                    <label class="form-label" for="f-name">Nombre completo *</label>
+                                    <input type="text" class="form-control<?= $err('name') ?>" id="f-name" name="name" value="<?= e(old('name')) ?>" maxlength="150" autocomplete="name" required>
+                                    <?= $errMsg('name') ?>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="f-email">Correo electrónico *</label>
+                                    <input type="email" class="form-control<?= $err('email') ?>" id="f-email" name="email" value="<?= e(old('email')) ?>" maxlength="190" autocomplete="email" required>
+                                    <?= $errMsg('email') ?>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="f-phone">Teléfono / WhatsApp *</label>
+                                    <input type="tel" class="form-control<?= $err('phone') ?>" id="f-phone" name="phone" value="<?= e(old('phone')) ?>" maxlength="20" autocomplete="tel" placeholder="5555 5555" required>
+                                    <?= $errMsg('phone') ?>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="f-nit">NIT <span class="text-muted small">(vacío = CF)</span></label>
+                                    <input type="text" class="form-control<?= $err('nit') ?>" id="f-nit" name="nit" value="<?= e(old('nit')) ?>" maxlength="20" placeholder="CF">
+                                    <?= $errMsg('nit') ?>
+                                </div>
+                            </div>
                         </div>
-                        <div id="uploaded-files">
-                            <!-- Uploaded file preview mockup -->
-                            <div class="d-flex align-items-center justify-content-between bg-light rounded p-2 mb-2">
-                                <div class="d-flex align-items-center">
-                                    <i class="bi bi-file-earmark-pdf text-danger me-2 fs-5"></i>
-                                    <div>
-                                        <small class="fw-bold">diseno-banner.pdf</small><br>
-                                        <small class="text-muted">2.4 MB</small>
+                    </div>
+
+                    <!-- Delivery -->
+                    <div class="card border-0 shadow-sm mb-4" id="step-address">
+                        <div class="card-body">
+                            <h5 class="fw-bold mb-3"><i class="bi bi-geo-alt me-2"></i>Entrega</h5>
+                            <div class="row g-3 mb-3">
+                                <?php foreach (OrderService::DELIVERY_METHODS as $value => $label): ?>
+                                <div class="col-md-6">
+                                    <div class="form-check payment-option p-3 border rounded h-100">
+                                        <input class="form-check-input d-none delivery-radio" type="radio" name="delivery_method" id="del-<?= $value ?>" value="<?= $value ?>"
+                                               data-cost="<?= $value === 'delivery' ? $deliveryCost : 0 ?>" <?= $selectedDelivery === $value ? 'checked' : '' ?>>
+                                        <label class="form-check-label d-block cursor-pointer" for="del-<?= $value ?>">
+                                            <i class="bi <?= $value === 'pickup' ? 'bi-shop' : 'bi-truck' ?> fs-4 text-primary me-2"></i>
+                                            <strong><?= e($label) ?></strong>
+                                            <small class="d-block text-muted">
+                                                <?= $value === 'pickup' ? 'Sin costo · ' . e(setting('company_address', '')) : ($deliveryCost > 0 ? e(money($deliveryCost)) : 'Gratis') ?>
+                                            </small>
+                                        </label>
                                     </div>
                                 </div>
-                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x"></i></button>
+                                <?php endforeach; ?>
+                            </div>
+                            <?= $errMsg('delivery_method') ?>
+                            <div id="address-fields" class="<?= $selectedDelivery === 'delivery' ? '' : 'd-none' ?>">
+                                <div class="mb-3">
+                                    <label class="form-label" for="f-address">Dirección completa *</label>
+                                    <textarea class="form-control<?= $err('address') ?>" id="f-address" name="address" rows="2" maxlength="255" placeholder="Calle, número, zona, colonia..."><?= e(old('address')) ?></textarea>
+                                    <?= $errMsg('address') ?>
+                                </div>
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="f-city">Ciudad / Municipio *</label>
+                                        <input type="text" class="form-control<?= $err('city') ?>" id="f-city" name="city" value="<?= e(old('city')) ?>" maxlength="100" placeholder="Ciudad de Guatemala">
+                                        <?= $errMsg('city') ?>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="f-ref">Referencia</label>
+                                        <input type="text" class="form-control" id="f-ref" name="address_reference" value="<?= e(old('address_reference')) ?>" maxlength="255" placeholder="Cerca de...">
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Step 3: Payment -->
-                <div class="card border-0 shadow-sm" id="step-payment">
-                    <div class="card-body">
-                        <h5 class="fw-bold mb-3"><i class="bi bi-credit-card me-2"></i>Método de Pago</h5>
-                        <div class="row g-3">
-                            <div class="col-md-4">
-                                <div class="form-check payment-option p-3 border rounded text-center">
-                                    <input class="form-check-input d-none" type="radio" name="payment" id="pay-card" value="card" checked>
-                                    <label class="form-check-label d-block cursor-pointer" for="pay-card">
-                                        <i class="bi bi-credit-card-2-front fs-3 text-primary d-block mb-1"></i>
-                                        <small class="fw-bold">Tarjeta</small>
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="form-check payment-option p-3 border rounded text-center">
-                                    <input class="form-check-input d-none" type="radio" name="payment" id="pay-paypal" value="paypal">
-                                    <label class="form-check-label d-block cursor-pointer" for="pay-paypal">
-                                        <i class="bi bi-paypal fs-3 text-primary d-block mb-1"></i>
-                                        <small class="fw-bold">PayPal</small>
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="form-check payment-option p-3 border rounded text-center">
-                                    <input class="form-check-input d-none" type="radio" name="payment" id="pay-transfer" value="transfer">
-                                    <label class="form-check-label d-block cursor-pointer" for="pay-transfer">
-                                        <i class="bi bi-bank fs-3 text-primary d-block mb-1"></i>
-                                        <small class="fw-bold">Transferencia</small>
-                                    </label>
-                                </div>
+                    <!-- Design Files -->
+                    <div class="card border-0 shadow-sm mb-4" id="step-files">
+                        <div class="card-body">
+                            <h5 class="fw-bold mb-3"><i class="bi bi-cloud-upload me-2"></i>Archivos de Diseño</h5>
+                            <p class="text-muted small">
+                                Sube tus archivos en PDF, AI, PSD, EPS, CDR, PNG o JPG en alta resolución (300 dpi mínimo).
+                                Si aún no los tienes, puedes enviarlos después por WhatsApp o correo.
+                            </p>
+                            <label class="upload-zone rounded border-2 border-dashed p-5 text-center mb-3 d-block cursor-pointer" id="upload-zone">
+                                <i class="bi bi-cloud-arrow-up fs-1 text-muted"></i>
+                                <p class="mt-2 mb-1">Arrastra tus archivos aquí o</p>
+                                <span class="btn btn-outline-primary btn-sm">Seleccionar archivos</span>
+                                <input type="file" class="d-none" name="files[]" id="input-files" multiple
+                                       accept=".<?= e(implode(',.', config('uploads.allowed'))) ?>"
+                                       data-max-mb="<?= $maxMb ?>" data-max-files="<?= (int) config('uploads.max_files') ?>">
+                                <p class="text-muted small mt-2 mb-0">Máx. <?= $maxMb ?> MB en total · hasta <?= (int) config('uploads.max_files') ?> archivos</p>
+                            </label>
+                            <?= $errMsg('files') ?>
+                            <?= $errMsg('files_reselect') ?>
+                            <div id="uploaded-files"></div>
+                            <div class="mt-3">
+                                <label class="form-label" for="f-notes">Comentarios del pedido</label>
+                                <textarea class="form-control" id="f-notes" name="notes" rows="3" maxlength="2000" placeholder="Fecha que lo necesitas, enlace a tus archivos (Drive, WeTransfer), indicaciones..."><?= e(old('notes')) ?></textarea>
                             </div>
                         </div>
+                    </div>
 
-                        <!-- Card Form (shown when card is selected) -->
-                        <div class="mt-4" id="card-form">
-                            <div class="mb-3">
-                                <label class="form-label">Número de tarjeta</label>
-                                <input type="text" class="form-control" placeholder="0000 0000 0000 0000" maxlength="19">
-                            </div>
+                    <!-- Payment -->
+                    <div class="card border-0 shadow-sm" id="step-payment">
+                        <div class="card-body">
+                            <h5 class="fw-bold mb-3"><i class="bi bi-credit-card me-2"></i>Método de Pago</h5>
                             <div class="row g-3">
-                                <div class="col-md-6">
-                                    <label class="form-label">Vencimiento</label>
-                                    <input type="text" class="form-control" placeholder="MM/AA" maxlength="5">
+                                <?php foreach (OrderService::PAYMENT_METHODS as $value => [$label, $icon, $hint]): ?>
+                                <div class="col-md-4">
+                                    <div class="form-check payment-option p-3 border rounded text-center h-100">
+                                        <input class="form-check-input d-none" type="radio" name="payment_method" id="pay-<?= $value ?>" value="<?= $value ?>" <?= $selectedPayment === $value ? 'checked' : '' ?>>
+                                        <label class="form-check-label d-block cursor-pointer" for="pay-<?= $value ?>">
+                                            <i class="bi <?= $icon ?> fs-3 text-primary d-block mb-1"></i>
+                                            <small class="fw-bold d-block"><?= e($label) ?></small>
+                                            <small class="text-muted"><?= e($hint) ?></small>
+                                        </label>
+                                    </div>
                                 </div>
-                                <div class="col-md-6">
-                                    <label class="form-label">CVV</label>
-                                    <input type="text" class="form-control" placeholder="123" maxlength="4">
+                                <?php endforeach; ?>
+                            </div>
+                            <?= $errMsg('payment_method') ?>
+                            <p class="small text-muted mt-3 mb-0">
+                                <i class="bi bi-info-circle me-1"></i>
+                                La producción inicia cuando confirmamos tu pago y aprobamos contigo el diseño final.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Order Summary -->
+                <div class="col-lg-5">
+                    <div class="card border-0 shadow-sm sticky-top" style="top: 140px;">
+                        <div class="card-body">
+                            <h5 class="fw-bold mb-3">Resumen del Pedido</h5>
+
+                            <?php foreach ($items as $item): ?>
+                            <div class="checkout-item d-flex justify-content-between align-items-start mb-3 gap-2">
+                                <div>
+                                    <h6 class="mb-0 fw-bold"><?= e($item['product']['name']) ?></h6>
+                                    <small class="text-muted"><?= e(Cart::describe($item)) ?> · ×<?= (int) $item['calc']['quantity'] ?></small>
                                 </div>
+                                <span class="fw-bold text-nowrap"><?= e(money($item['calc']['line_total'])) ?></span>
+                            </div>
+                            <?php endforeach; ?>
+
+                            <hr>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Subtotal</span>
+                                <span><?= e(money($subtotal)) ?></span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Envío</span>
+                                <span id="checkout-shipping"><?= e(money($shipping)) ?></span>
+                            </div>
+                            <hr>
+                            <div class="d-flex justify-content-between mb-4">
+                                <span class="fw-bold fs-5">Total</span>
+                                <span class="fw-bold fs-5 text-primary" id="checkout-total" data-subtotal="<?= $subtotal ?>"><?= e(money($subtotal + $shipping)) ?></span>
+                            </div>
+
+                            <div class="form-check mb-3">
+                                <input class="form-check-input<?= $err('accept_terms') ?>" type="checkbox" id="f-terms" name="accept_terms" value="1" <?= old('accept_terms') ? 'checked' : '' ?> required>
+                                <label class="form-check-label small" for="f-terms">
+                                    Acepto los <a href="<?= e(url('terms.php')) ?>" target="_blank">términos y condiciones</a> y la política de privacidad.
+                                </label>
+                                <?= $errMsg('accept_terms') ?>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary btn-lg w-100" id="btn-place-order">
+                                <i class="bi bi-check2-circle me-2"></i>Confirmar Pedido
+                            </button>
+
+                            <div class="text-center mt-3">
+                                <small class="text-muted">
+                                    <i class="bi bi-shield-check me-1"></i>Nunca te pediremos datos de tarjeta en este sitio.
+                                </small>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
-
-            <!-- Order Summary -->
-            <div class="col-lg-5">
-                <div class="card border-0 shadow-sm sticky-top" style="top: 80px;">
-                    <div class="card-body">
-                        <h5 class="fw-bold mb-3">Resumen del Pedido</h5>
-
-                        <div class="checkout-item d-flex justify-content-between align-items-start mb-3">
-                            <div>
-                                <h6 class="mb-0 fw-bold">Banner Roll Up</h6>
-                                <small class="text-muted">Lona Vinílica · 0.80×2.00m · ×1</small>
-                            </div>
-                            <span class="fw-bold">Q 250.00</span>
-                        </div>
-                        <div class="checkout-item d-flex justify-content-between align-items-start mb-3">
-                            <div>
-                                <h6 class="mb-0 fw-bold">Vinil Microperforado</h6>
-                                <small class="text-muted">Vinil Adhesivo · 1.50×1.00m · ×2</small>
-                            </div>
-                            <span class="fw-bold">Q 170.00</span>
-                        </div>
-
-                        <hr>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Subtotal</span>
-                            <span>Q 420.00</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Envío</span>
-                            <span>Q 35.00</span>
-                        </div>
-                        <hr>
-                        <div class="d-flex justify-content-between mb-4">
-                            <span class="fw-bold fs-5">Total</span>
-                            <span class="fw-bold fs-5 text-primary">Q 455.00</span>
-                        </div>
-
-                        <button class="btn btn-primary btn-lg w-100" id="btn-place-order">
-                            <i class="bi bi-lock me-2"></i>Confirmar y Pagar
-                        </button>
-
-                        <div class="text-center mt-3">
-                            <small class="text-muted">
-                                <i class="bi bi-shield-check me-1"></i>Transacción segura y encriptada
-                            </small>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+        </form>
     </div>
 </section>
 

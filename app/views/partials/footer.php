@@ -22,8 +22,8 @@
                 <h6 class="fw-bold text-uppercase mb-3">Empresa</h6>
                 <ul class="list-unstyled">
                     <li class="mb-2"><a href="<?= APP_URL ?>/about.php" class="text-secondary text-decoration-none">Sobre Nosotros</a></li>
-                    <li class="mb-2"><a href="#" class="text-secondary text-decoration-none">Términos y Condiciones</a></li>
-                    <li class="mb-2"><a href="#" class="text-secondary text-decoration-none">Política de Privacidad</a></li>
+                    <li class="mb-2"><a href="<?= APP_URL ?>/terms.php" class="text-secondary text-decoration-none">Términos y Condiciones</a></li>
+                    <li class="mb-2"><a href="<?= APP_URL ?>/terms.php#privacidad" class="text-secondary text-decoration-none">Política de Privacidad</a></li>
                 </ul>
             </div>
             <div class="col-lg-3">
@@ -41,7 +41,7 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
-<script src="<?= asset('js/main.js') ?>"></script>
+<script src="https://cdn.jsdelivr.net/npm/swiper@11.1.14/swiper-bundle.min.js"></script>
+<script src="<?= asset('js/main.js') ?>?v=2"></script>
 </body>
 </html>

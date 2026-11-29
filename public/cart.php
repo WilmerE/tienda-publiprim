@@ -2,6 +2,16 @@
 $pageTitle = 'Carrito de Compras';
 $currentPage = 'cart';
 require_once __DIR__ . '/../config/bootstrap.php';
+
+$cartObj  = cart();
+$resolved = $cartObj->resolve();
+if ($resolved['removed']) {
+    flash('warning', 'Quitamos de tu carrito productos que ya no están disponibles: ' . implode(', ', $resolved['removed']) . '.');
+}
+$items    = $resolved['items'];
+$subtotal = $cartObj->subtotal();
+$count    = $cartObj->count();
+
 require_once APP_PATH . '/views/partials/header.php';
 require_once APP_PATH . '/views/partials/navbar.php';
 ?>
@@ -22,7 +32,7 @@ require_once APP_PATH . '/views/partials/navbar.php';
     <div class="container">
         <h2 class="fw-bold mb-4"><i class="bi bi-cart3 me-2"></i>Tu Carrito</h2>
 
-        <div class="row g-4">
+        <div class="row g-4 <?= $items ? '' : 'd-none' ?>" id="cart-content">
             <!-- Cart Items -->
             <div class="col-lg-8">
                 <div class="card border-0 shadow-sm">
@@ -39,64 +49,53 @@ require_once APP_PATH . '/views/partials/navbar.php';
                                     </tr>
                                 </thead>
                                 <tbody id="cart-items-body">
-                                    <!-- Cart Item 1 -->
-                                    <tr>
+                                    <?php foreach ($items as $item): $p = $item['product']; $c = $item['calc']; ?>
+                                    <tr data-key="<?= e($item['key']) ?>">
                                         <td>
                                             <div class="d-flex align-items-center">
-                                                <div class="cart-item-img me-3 rounded d-flex align-items-center justify-content-center">
+                                                <?php $img = $p['images'][0]['path'] ?? null; ?>
+                                                <div class="cart-item-img me-3 rounded d-flex align-items-center justify-content-center overflow-hidden">
+                                                    <?php if ($img): ?>
+                                                    <img src="<?= e(upload_url($img)) ?>" alt="" class="w-100 h-100 object-fit-cover">
+                                                    <?php else: ?>
                                                     <i class="bi bi-image text-secondary"></i>
+                                                    <?php endif; ?>
                                                 </div>
                                                 <div>
-                                                    <h6 class="mb-1 fw-bold">Banner Roll Up</h6>
-                                                    <small class="text-muted">Material: Lona Vinílica 13oz</small><br>
-                                                    <small class="text-muted">Medidas: 0.80 × 2.00 m</small>
+                                                    <h6 class="mb-1 fw-bold">
+                                                        <a href="<?= e(url('product-detail.php', ['slug' => $p['slug']])) ?>" class="text-reset"><?= e($p['name']) ?></a>
+                                                    </h6>
+                                                    <?php if ($c['material']): ?>
+                                                    <small class="text-muted d-block">Material: <?= e($c['material']['name']) ?></small>
+                                                    <?php endif; ?>
+                                                    <?php if ($c['width'] !== null): ?>
+                                                    <small class="text-muted d-block">Medidas: <?= number_format($c['width'], 2) ?> × <?= number_format($c['height'], 2) ?> m</small>
+                                                    <?php endif; ?>
+                                                    <?php if ($c['finishes']): ?>
+                                                    <small class="text-muted d-block">Acabados: <?= e(implode(', ', array_column($c['finishes'], 'name'))) ?></small>
+                                                    <?php endif; ?>
+                                                    <?php if ($item['notes'] !== ''): ?>
+                                                    <small class="text-muted d-block fst-italic">“<?= e($item['notes']) ?>”</small>
+                                                    <?php endif; ?>
                                                 </div>
                                             </div>
                                         </td>
                                         <td class="text-center">
-                                            <div class="input-group input-group-sm justify-content-center" style="max-width: 120px; margin: 0 auto;">
-                                                <button class="btn btn-outline-secondary btn-qty-minus" type="button">−</button>
-                                                <input type="number" class="form-control text-center" value="1" min="1">
-                                                <button class="btn btn-outline-secondary btn-qty-plus" type="button">+</button>
+                                            <div class="input-group input-group-sm justify-content-center flex-nowrap" style="max-width: 120px; margin: 0 auto;">
+                                                <button class="btn btn-outline-secondary btn-qty-minus" type="button" aria-label="Menos">−</button>
+                                                <input type="number" class="form-control text-center cart-qty" value="<?= (int) $c['quantity'] ?>" min="1" max="<?= Pricing::MAX_QTY ?>" aria-label="Cantidad">
+                                                <button class="btn btn-outline-secondary btn-qty-plus" type="button" aria-label="Más">+</button>
                                             </div>
                                         </td>
-                                        <td class="text-end">Q 250.00</td>
-                                        <td class="text-end fw-bold">Q 250.00</td>
+                                        <td class="text-end text-nowrap line-unit"><?= e(money($c['unit_price'])) ?></td>
+                                        <td class="text-end fw-bold text-nowrap line-total"><?= e(money($c['line_total'])) ?></td>
                                         <td class="text-end">
-                                            <button class="btn btn-sm btn-outline-danger" title="Eliminar">
+                                            <button class="btn btn-sm btn-outline-danger btn-remove-line" title="Eliminar" aria-label="Eliminar">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </td>
                                     </tr>
-                                    <!-- Cart Item 2 -->
-                                    <tr>
-                                        <td>
-                                            <div class="d-flex align-items-center">
-                                                <div class="cart-item-img me-3 rounded d-flex align-items-center justify-content-center">
-                                                    <i class="bi bi-image text-secondary"></i>
-                                                </div>
-                                                <div>
-                                                    <h6 class="mb-1 fw-bold">Vinil Microperforado</h6>
-                                                    <small class="text-muted">Material: Vinil Adhesivo</small><br>
-                                                    <small class="text-muted">Medidas: 1.50 × 1.00 m</small>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td class="text-center">
-                                            <div class="input-group input-group-sm justify-content-center" style="max-width: 120px; margin: 0 auto;">
-                                                <button class="btn btn-outline-secondary btn-qty-minus" type="button">−</button>
-                                                <input type="number" class="form-control text-center" value="2" min="1">
-                                                <button class="btn btn-outline-secondary btn-qty-plus" type="button">+</button>
-                                            </div>
-                                        </td>
-                                        <td class="text-end">Q 85.00</td>
-                                        <td class="text-end fw-bold">Q 170.00</td>
-                                        <td class="text-end">
-                                            <button class="btn btn-sm btn-outline-danger" title="Eliminar">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </td>
-                                    </tr>
+                                    <?php endforeach; ?>
                                 </tbody>
                             </table>
                         </div>
@@ -116,33 +115,32 @@ require_once APP_PATH . '/views/partials/navbar.php';
                     <div class="card-body">
                         <h5 class="fw-bold mb-3">Resumen del Pedido</h5>
                         <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Subtotal (3 items)</span>
-                            <span>Q 420.00</span>
+                            <span class="text-muted">Subtotal (<span id="summary-count"><?= $count ?></span> items)</span>
+                            <span id="summary-subtotal"><?= e(money($subtotal)) ?></span>
                         </div>
                         <div class="d-flex justify-content-between mb-2">
                             <span class="text-muted">Envío</span>
-                            <span class="text-success">Por calcular</span>
+                            <span class="text-success">Se calcula en el checkout</span>
                         </div>
                         <hr>
                         <div class="d-flex justify-content-between mb-4">
                             <span class="fw-bold fs-5">Total</span>
-                            <span class="fw-bold fs-5 text-primary">Q 420.00</span>
+                            <span class="fw-bold fs-5 text-primary" id="summary-total"><?= e(money($subtotal)) ?></span>
                         </div>
+                        <?php if (store_open()): ?>
                         <a href="checkout.php" class="btn btn-primary btn-lg w-100">
-                            <i class="bi bi-lock me-2"></i>Proceder al Pago
+                            <i class="bi bi-lock me-2"></i>Continuar con el pedido
                         </a>
-                        <div class="text-center mt-3">
-                            <small class="text-muted">
-                                <i class="bi bi-shield-check me-1"></i>Pago seguro garantizado
-                            </small>
-                        </div>
+                        <?php else: ?>
+                        <div class="alert alert-warning mb-0 small">La tienda no está recibiendo pedidos en este momento.</div>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Empty Cart State (hidden by default) -->
-        <div class="text-center py-5 d-none" id="empty-cart">
+        <!-- Empty Cart State -->
+        <div class="text-center py-5 <?= $items ? 'd-none' : '' ?>" id="empty-cart">
             <i class="bi bi-cart-x text-muted" style="font-size: 4rem;"></i>
             <h4 class="mt-3">Tu carrito está vacío</h4>
             <p class="text-muted">Agrega productos para comenzar tu pedido.</p>

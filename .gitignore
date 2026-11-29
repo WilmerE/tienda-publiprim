@@ -1,6 +1,16 @@
-# Storage uploads
+# Storage uploads (archivos de clientes)
 storage/uploads/*
 !storage/uploads/.gitkeep
+!storage/uploads/.htaccess
+!storage/uploads/orders/
+storage/uploads/orders/*
+!storage/uploads/orders/.gitkeep
+storage/logs/
+
+# Imágenes del catálogo (las sube Sistema-Publiprim)
+public/uploads/products/*
+public/uploads/categories/*
+!public/uploads/**/.gitkeep
 
 # Environment / secrets
 .env
